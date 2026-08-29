@@ -446,3 +446,16 @@ gcloud run services update mindmirror \
 4. Click **Copy Digest** to copy the formatted text to your clipboard.
 5. Confirm the digest document is stored in `users/{userId}/digests`.
 
+---
+
+## 👤 Author
+
+**Ansh Kumar**
+- GitHub: [@anshkumar7652](https://github.com/anshkumar7652)
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+
