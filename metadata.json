@@ -1,0 +1,6 @@
+{
+  "name": "MindMirror - Intelligent Reflection Dashboard",
+  "description": "User-authenticated intelligent journaling and reflection dashboard with Google Sign-In, Gemini AI mood analysis, goal extraction, speech dictation, and weekly digests.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
