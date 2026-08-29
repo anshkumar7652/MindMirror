@@ -5,14 +5,22 @@ import './index.css';
 
 // Gracefully handle benign Vite HMR websocket rejections in sandboxed container environment
 if (typeof window !== 'undefined') {
+  const isWsError = (err: any) => {
+    const str = typeof err === 'string' ? err : err?.message || String(err || '');
+    return str.includes('WebSocket') || str.includes('websocket') || str.includes('vite');
+  };
+
   window.addEventListener('unhandledrejection', (event) => {
-    if (
-      event.reason &&
-      typeof event.reason === 'object' &&
-      event.reason.message &&
-      (event.reason.message.includes('WebSocket') || event.reason.message.includes('websocket'))
-    ) {
+    if (isWsError(event?.reason)) {
       event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+
+  window.addEventListener('error', (event) => {
+    if (isWsError(event?.message) || isWsError(event?.error)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
     }
   });
 }

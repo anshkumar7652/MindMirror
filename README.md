@@ -4,42 +4,297 @@ A production-grade, full-stack intelligent journaling web application. MindMirro
 
 ---
 
-## 🏗️ Architecture & Security Model
+## 📊 Visual Flow & System Diagrams
 
+### 1. Overall System Architecture & Data Flow
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                 Client Layer (React 19 + Vite)              │
-│  - Google Sign-In (Firebase Auth Federated Provider)        │
-│  - Web Speech API Real-Time Dictation (Microphone)          │
-│  - Recharts Emotional Sentiment Arc Visualization           │
-│  - Multi-Turn Reflection Dialogue Interface                 │
-└──────────────┬───────────────────────────────┬──────────────┘
-               │                               │
-               │ Direct Firestore Reads/Writes │ Proxy AI Calls
-               │ (Bound by Security Rules)     │
-               ▼                               ▼
-┌──────────────────────────────┐ ┌──────────────────────────────┐
-│       Cloud Firestore        │ │     Node.js / Express Server │
-│  - users/{userId}            │ │  - Gemini Fallback Ladder:   │
-│  - .../entries/{entryId}     │ │     1. gemini-2.5-flash      │
-│  - .../actionItems/{actionId}│ │     2. gemini-2.0-flash      │
-│  - .../conversations/{...}   │ │     3. gemini-1.5-flash      │
-│  - .../digests/{digestId}    │ │     4. gemini-2.5-pro        │
-│                              │ │  - Sanitized Payload Hygiene │
-└──────────────────────────────┘ └──────────────┬───────────────┘
-                                                │
-                                                ▼
-                                 ┌──────────────────────────────┐
-                                 │   Google Gemini Flash API    │
-                                 │   & Secret Manager Keys      │
-                                 └──────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                     Client Layer (React 19 + Tailwind CSS)              │
+│                                                                         │
+│   ┌─────────────────────┐  ┌──────────────────┐  ┌──────────────────┐   │
+│   │ Google Federated    │  │ Web Speech Voice │  │ Recharts Mood    │   │
+│   │ Authentication      │  │ Dictation Engine │  │ Sentiment Arc    │   │
+│   └──────────┬──────────┘  └────────┬─────────┘  └────────┬─────────┘   │
+│              │                      │                     │             │
+│              │ User Session         │ Audio Stream / Text │ Mood Query  │
+└──────────────┼──────────────────────┼─────────────────────┼─────────────┘
+               │                      │                     │
+               │ Direct Firestore Ops │ Proxy AI Requests   │ Direct Read
+               │ (Owner-Bound Rules)  │ (JSON Endpoints)    │ (Indexed)
+               ▼                      ▼                     ▼
+┌──────────────────────────────────────┐ ┌────────────────────────────────┐
+│           Cloud Firestore            │ │    Node.js / Express Server    │
+│                                      │ │                                │
+│ 📁 users/{userId}                    │ │ 🛡️ Null-Safe Payload Parser    │
+│  ├── 📁 entries/{entryId}            │ │ 🔁 Resilient Fallback Ladder:  │
+│  ├── 📁 actionItems/{itemId}         │ │    1. gemini-3.6-flash         │
+│  ├── 📁 conversations/{id}/messages  │ │    2. gemini-3.1-flash-lite    │
+│  └── 📁 digests/{digestId}           │ │    3. gemini-flash-latest      │
+│                                      │ │    4. gemini-3.7-flash         │
+└──────────────────────────────────────┘ └───────────────┬────────────────┘
+                                                         │
+                                                         ▼
+                                         ┌────────────────────────────────┐
+                                         │    Google Gemini Flash API     │
+                                         │  (Cloud Secret Manager Key)    │
+                                         └────────────────────────────────┘
 ```
 
 ---
 
-## 🔒 1. Firestore Database Schema & Security Rules
+### 2. Voice Dictation & Reflection Pipeline Flow
+```
+ [ User Speaks ] ──▶ [ Web Speech Recognition ] ──▶ [ Real-Time Interim Transcript ]
+                             │
+                             ▼
+                 [ Insert Into Editor Draft ]
+                             │
+                             ▼ (User Clicks "Reflect & Save")
+                 [ POST /api/reflect (Express) ]
+                             │
+                             ▼
+                 [ Gemini Fallback Ladder ]
+                 ├── 1. gemini-3.6-flash (Primary)
+                 ├── 2. gemini-3.1-flash-lite (Fast Failover)
+                 ├── 3. gemini-flash-latest (Dynamic Alias)
+                 └── 4. gemini-3.7-flash (Deep Reasoning)
+                             │
+                             ▼
+                 [ Structured JSON Validation ]
+                 ├── Emotional Sentiment (1–10 Score, Mood Emoji, Tone)
+                 ├── Empathetic Cognitive Reflection
+                 └── Extracted Actionable Micro-Goals
+                             │
+                             ▼
+             ┌───────────────┴───────────────┐
+             ▼                               ▼
+   [ Save to Firestore ]           [ Save Action Items ]
+   users/{userId}/entries/{id}     users/{userId}/actionItems/{id}
+             │                               │
+             └───────────────┬───────────────┘
+                             ▼
+                   [ Confetti & UI Update ]
+```
 
-### Database Collections Architecture:
+---
+
+### 3. Multi-Turn Socratic Dialogue Flow
+```
+[ User Opens Entry Modal ] ──▶ [ Select "Dialogue with MindMirror" ]
+                                                │
+                                                ▼
+                               [ User Types / Selects Suggested Question ]
+                                                │
+                                                ▼
+                               [ POST /api/chat ]
+                                 Payload: { entryTitle, entryContent,
+                                            previousMessages, newMessage }
+                                                │
+                                                ▼
+                               [ Gemini Socratic Guide Engine ]
+                               (Empathetic tone, psychological framing)
+                                                │
+                                                ▼
+                               [ Response Stream / Completion ]
+                                                │
+                                                ▼
+                               [ Persist Message to Firestore ]
+                               users/{userId}/conversations/{entryId}/messages
+```
+
+---
+
+### 4. Weekly AI Digest Synthesis Flow
+```
+[ User Clicks "Generate Weekly Digest" ]
+                 │
+                 ▼
+[ Query Last 7 Days of Entries from Firestore ]
+                 │
+                 ▼ (If entries >= 1)
+[ POST /api/digest ]
+  Payload: Array of { date, title, content, sentimentScore, moodEmoji }
+                 │
+                 ▼
+[ Gemini Chief Cognitive Synthesizer ]
+  - Evaluates emotional trajectory across 7-day window
+  - Identifies recurring cognitive patterns & triggers
+  - Synthesizes wins, breakthroughs, and personalized counsel
+                 │
+                 ▼
+[ Return Validated Digest JSON ]
+                 │
+                 ▼
+[ Store in users/{userId}/digests/{digestId} ] ──▶ [ Render Interactive Digest Modal ]
+```
+
+---
+
+### 5. Authentication & Security Access Flow
+```
+[ User Clicks "Sign in with Google" ]
+                 │
+                 ▼
+[ Firebase Auth Client Popup (GoogleAuthProvider) ]
+                 │
+                 ▼
+[ Issue Scoped JWT Auth Token (auth.uid) ]
+                 │
+                 ├───────────────────────────────────────────────────────┐
+                 ▼                                                       ▼
+    [ Firestore Direct Access ]                             [ Server-Side Proxy ]
+    Rule: request.auth != null &&                           Authorization Header:
+          request.auth.uid == userId                        Bearer <Firebase-JWT>
+                 │                                                       │
+                 ▼                                                       ▼
+    [ Isolated Read/Write Permitted ]                       [ Context-Bound Execution ]
+```
+
+---
+
+## 💻 How to Run & Test the Project Locally
+
+### 1. Prerequisites
+Ensure the following tools are installed on your machine:
+- **Node.js**: `v20.x` or later (`node -v`)
+- **npm**: `v10.x` or later (`npm -v`)
+- **Git**: (`git --version`)
+- A **Gemini API Key** from [Google AI Studio](https://aistudio.google.com/)
+
+---
+
+### 2. Clone and Install Dependencies
+```bash
+# Clone the repository
+git clone https://github.com/your-username/mindmirror.git
+cd mindmirror
+
+# Install npm dependencies
+npm install
+```
+
+---
+
+### 3. Configure Environment Variables
+Create a local `.env` file in the root directory based on `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+Ensure your `.env` contains your Gemini API key (and optionally Firebase client keys):
+```env
+# Gemini API Key for Server-Side AI Reflection & Synthesis
+GEMINI_API_KEY=AIzaSy...your-gemini-key-here
+
+# Optional local port override (default is 3000)
+PORT=3000
+```
+
+---
+
+### 4. Start the Local Development Server
+```bash
+# Boots the unified full-stack Express + Vite development server
+npm run dev
+```
+
+Your terminal will display:
+```
+MindMirror Server running on http://0.0.0.0:3000
+```
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+
+---
+
+### 5. Local API Endpoint Testing (via `curl` / HTTP)
+
+You can verify the backend API endpoints directly from your terminal:
+
+#### 1. Health Check:
+```bash
+curl -s http://localhost:3000/api/health | jq
+```
+*Expected Output:*
+```json
+{
+  "status": "ok",
+  "service": "MindMirror API",
+  "hasGeminiKey": true
+}
+```
+
+#### 2. Test Reflection & Sentiment Analysis Endpoint:
+```bash
+curl -X POST http://localhost:3000/api/reflect \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "A Productive Morning",
+    "content": "I woke up early, completed my morning workout, and focused deeply on my project. Felt energized and accomplished.",
+    "tags": ["productivity", "morning"]
+  }' | jq
+```
+*Expected Output:* JSON containing `reflection`, `sentimentScore` (e.g. 8.5), `moodEmoji` ("⚡" or "😊"), `dominantEmotions`, and `actionItems`.
+
+#### 3. Test Socratic Dialogue Chat Endpoint:
+```bash
+curl -X POST http://localhost:3000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entryTitle": "Dealing with Imposter Syndrome",
+    "entryContent": "Felt overwhelmed during the team sprint planning today.",
+    "previousMessages": [],
+    "newMessage": "How can I stop comparing myself to senior engineers?"
+  }' | jq
+```
+*Expected Output:* JSON containing `{ "reply": "..." }` with empathetic, psychologically grounded advice.
+
+#### 4. Test Weekly Digest Synthesis Endpoint:
+```bash
+curl -X POST http://localhost:3000/api/digest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entries": [
+      {
+        "date": "2026-08-25",
+        "title": "High stress day",
+        "content": "Too many meetings, felt drained.",
+        "sentimentScore": 3.5,
+        "moodEmoji": "😓"
+      },
+      {
+        "date": "2026-08-28",
+        "title": "Breakthrough on code",
+        "content": "Solved the bug and had a quiet walk.",
+        "sentimentScore": 8.0,
+        "moodEmoji": "🌱"
+      }
+    ]
+  }' | jq
+```
+
+---
+
+### 6. Local Quality Assurance & Build Verification Commands
+
+Run these automated verification checks before pushing or deploying:
+
+```bash
+# 1. Type check without emitting files
+npm run lint
+
+# 2. Compile client static bundle and server CommonJS bundle
+npm run build
+
+# 3. Test the production bundle locally
+npm start
+```
+
+---
+
+## 🔒 Firestore Database Schema & Security Rules
+
+### Subcollection Hierarchy:
 - `users/{userId}`: User root metadata and preferences.
 - `users/{userId}/entries/{entryId}`: Private journal entries containing raw text, AI reflection insights, sentiment metrics (`score`, `emoji`, `label`, `energyLevel`, `dominantEmotions`), and tags.
 - `users/{userId}/actionItems/{actionItemId}`: Isolated actionable tasks & micro-goals automatically extracted from reflections.
@@ -51,26 +306,26 @@ A production-grade, full-stack intelligent journaling web application. MindMirro
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // User root document
+    // User root document isolation
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      // Journal entries subcollection
+      // Private journal entries
       match /entries/{entryId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
-      // Action items & goals subcollection
+      // Extracted action items & micro-goals
       match /actionItems/{actionItemId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
-      // Multi-turn reflection messages
+      // Socratic dialogue messages
       match /conversations/{conversationId}/messages/{messageId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
-      // Weekly AI digests
+      // Synthesized weekly digests
       match /digests/{digestId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
@@ -81,7 +336,7 @@ service cloud.firestore {
 
 ---
 
-## 🛡️ 2. Structured Threat Summary Table (The 5 Threat Zones)
+## 🛡️ Structured Threat Summary Table (The 5 Threat Zones)
 
 | Threat Zone | Identified Risk | Implemented Countermeasure | Standard |
 |---|---|---|---|
@@ -93,7 +348,7 @@ service cloud.firestore {
 
 ---
 
-## 🚀 3. Google Cloud Run Deployment & Secret Management
+## 🚀 Google Cloud Run Deployment & Secret Management
 
 ### Prerequisites & Google Cloud APIs:
 ```bash
@@ -140,7 +395,7 @@ gcloud run services update mindmirror \
 
 ---
 
-## 🧪 4. End-to-End Functional Test Walkthroughs
+## 🧪 End-to-End Functional Test Walkthroughs
 
 ### Test Case 1: Federated Google Sign-In & Isolation
 1. Navigate to the landing page.
@@ -190,3 +445,4 @@ gcloud run services update mindmirror \
 3. Verify Gemini synthesizes recent entries into holistic weekly mood emoji, recurring themes, breakthroughs & wins, emotional arc summary, compassionate advice, and a grounding affirmation.
 4. Click **Copy Digest** to copy the formatted text to your clipboard.
 5. Confirm the digest document is stored in `users/{userId}/digests`.
+
